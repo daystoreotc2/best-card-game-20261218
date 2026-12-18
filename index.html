@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gilded Gambit — lane-battler deckbuilder</title>
+<meta name="description" content="Draft a deck, hold three lanes, read the enemy's telegraphed intent, and rob the Gilded King. A seeded roguelite card game: same seed, same run.">
+<style>
+  :root{
+    --gold:#e8b93e; --gold2:#ffd94d; --ink:#17130a; --panel:#221c10; --panel2:#2d2515;
+    --cream:#f5ead2; --muted:#c9b98f; --red:#e05252; --green:#7fc96b; --blue:#6bb8e8;
+    --common:#b8ab8a; --rare:#6bb8e8; --epic:#c77dff; --starter:#9a8a66;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Georgia,'Times New Roman',serif;color:var(--cream);
+    background:radial-gradient(1100px 600px at 50% -10%,#4a3a14 0%,#241c0c 55%,#14100a 100%);
+    min-height:100vh;padding:14px 12px 40px}
+  body.shake{animation:shake .35s}
+  @keyframes shake{20%{transform:translateX(-5px)}45%{transform:translateX(5px)}70%{transform:translateX(-3px)}}
+  #fx{position:fixed;inset:0;pointer-events:none;z-index:40}
+  #floaters{position:fixed;inset:0;pointer-events:none;z-index:41}
+  .floater{position:absolute;transform:translate(-50%,0);font-weight:700;font-size:26px;
+    text-shadow:0 2px 8px #000;animation:floatUp 1.2s ease-out forwards}
+  .floater.dmg-enemy{color:var(--gold2)} .floater.dmg-player{color:var(--red)}
+  .floater.info{color:var(--blue);font-size:19px}
+  @keyframes floatUp{to{transform:translate(-50%,-70px);opacity:0}}
+  header{max-width:980px;margin:0 auto;text-align:center}
+  h1{margin:4px 0 2px;font-size:clamp(30px,6vw,46px);letter-spacing:1px;
+    background:linear-gradient(180deg,#ffe9a3,#e8b93e 60%,#9a7414);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 2px 6px rgba(0,0,0,.6))}
+  .tagline{color:var(--muted);margin:0 0 10px;font-style:italic}
+  .controls{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin-bottom:10px}
+  .controls button,.controls input{background:var(--panel2);color:var(--cream);
+    border:1px solid #6b571f;border-radius:9px;padding:8px 13px;font:inherit;font-size:14px;cursor:pointer}
+  .controls button:hover{border-color:var(--gold);color:var(--gold2)}
+  .controls input{cursor:text;width:180px}
+  #hud{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin-bottom:10px}
+  .pill{background:rgba(34,28,16,.9);border:1px solid #57451a;border-radius:999px;padding:5px 13px;font-size:14px}
+  .pill.energy{border-color:var(--gold);color:var(--gold2)}
+  .pill.seed{color:var(--muted)} .pill.relics{font-size:17px}
+  main{max-width:980px;margin:0 auto}
+  #intent{background:linear-gradient(90deg,rgba(224,82,82,.18),rgba(232,185,62,.14));
+    border:1px solid #7a4a2a;border-radius:11px;padding:9px 14px;margin-bottom:11px;font-size:15px}
+  #intent .hint{color:var(--muted);font-size:13px}
+  .hero{display:flex;align-items:center;gap:13px;background:var(--panel);
+    border:1px solid #57451a;border-radius:13px;padding:9px 16px;margin:8px 0}
+  .hero-icon{font-size:34px}.hero-name{font-weight:700;font-size:18px}
+  .hero>div{flex:1}.hero-hp{font-size:19px}
+  .enemy-hero{border-color:#7a3434}.player-hero{border-color:#3f6b34}
+  .hpbar{height:8px;background:#3a2f18;border-radius:99px;overflow:hidden;margin-top:4px}
+  .hpbar i{display:block;height:100%;background:linear-gradient(90deg,#e05252,#f08a4b);transition:width .35s}
+  .hpbar.mine i{background:linear-gradient(90deg,#5da24c,#9be15d)}
+  .hpbar.big{height:12px}
+  .lanes{display:grid;grid-template-columns:repeat(3,1fr);gap:11px}
+  .lane{display:flex;flex-direction:column;gap:5px}
+  .slot{min-height:118px;border-radius:13px;padding:9px;text-align:center;position:relative;
+    border:2px dashed #4c3d1c;background:rgba(30,24,13,.55);transition:transform .15s,border-color .15s}
+  .slot.empty{display:flex;align-items:center;justify-content:center;color:#6f5f3a}
+  .slot.unit{border-style:solid;background:linear-gradient(180deg,var(--panel2),var(--panel));
+    box-shadow:0 5px 14px rgba(0,0,0,.45);animation:deploy .28s ease-out}
+  @keyframes deploy{from{transform:translateY(14px) scale(.94);opacity:0}}
+  .slot.unit.enemy{border-color:#8a4040}.slot.unit.player{border-color:#4c7a3f}
+  .slot.unit.guard{box-shadow:0 0 0 2px rgba(232,185,62,.35),0 5px 14px rgba(0,0,0,.45)}
+  .slot.targetable{border-color:var(--gold2);cursor:pointer;animation:pulse 1s infinite alternate}
+  @keyframes pulse{from{box-shadow:0 0 0 0 rgba(255,217,77,.0)}to{box-shadow:0 0 14px 2px rgba(255,217,77,.55)}}
+  .unit-icon{font-size:30px;line-height:1.1}.unit-name{font-weight:700;font-size:15px}
+  .unit-stats{display:flex;justify-content:center;gap:14px;font-size:16px}
+  .unit-stats .atk{color:var(--gold2)}.unit-stats .hp{color:#ff9a9a}
+  .unit-kw{font-size:12px;color:var(--muted);margin-top:3px}
+  .vs{text-align:center;color:#8a743f;font-size:15px}
+  .incoming{text-align:center;color:#f0a35e;font-size:13px;font-style:italic}
+  #hand{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:16px 0 6px;min-height:60px}
+  .card{width:148px;min-height:196px;text-align:left;position:relative;cursor:pointer;
+    border-radius:13px;padding:10px 11px;color:var(--cream);font:inherit;
+    background:linear-gradient(180deg,#38301d,#241d10);border:2px solid var(--common);
+    box-shadow:0 7px 16px rgba(0,0,0,.5);transition:transform .15s,box-shadow .15s}
+  .card:hover{transform:translateY(-7px)}
+  .card.rarity-rare{border-color:var(--rare)} .card.rarity-epic{border-color:var(--epic)}
+  .card.rarity-starter{border-color:var(--starter)}
+  .card.playable{box-shadow:0 0 0 1px rgba(255,217,77,.35),0 9px 18px rgba(0,0,0,.55)}
+  .card.unplayable{opacity:.48;filter:grayscale(.4)}
+  .card.selected{transform:translateY(-13px);border-color:var(--gold2);
+    box-shadow:0 0 20px 3px rgba(255,217,77,.6)}
+  .cost{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;
+    border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe9a3,var(--gold) 65%,#9a7414);
+    color:var(--ink);font-weight:800;font-size:15px}
+  .rarity{float:right;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--muted)}
+  .card-icon{font-size:38px;text-align:center;margin:5px 0 2px}
+  .card-name{font-weight:700;text-align:center;font-size:16px}
+  .card-stats{text-align:center;color:var(--gold2);font-weight:700;margin-top:3px}
+  .card-kw{text-align:center;color:var(--blue);font-size:12px;margin-top:2px}
+  .card-text{font-size:13px;color:var(--muted);margin-top:6px;line-height:1.35}
+  .empty-hand{color:var(--muted);font-style:italic}
+  .endrow{text-align:center;margin:10px 0}
+  #btnEnd,.big-btn{background:linear-gradient(180deg,#5a4714,#3d2f0d);color:#ffe9a3;
+    border:1px solid var(--gold);border-radius:11px;padding:12px 26px;font:inherit;
+    font-size:17px;font-weight:700;cursor:pointer}
+  #btnEnd:hover,.big-btn:hover{filter:brightness(1.2)}
+  .big-btn.primary{background:linear-gradient(180deg,#8a6a16,#5a4714)}
+  #panel{margin:14px 0}
+  #panel:empty{display:none}
+  #panel h2{text-align:center;color:var(--gold2);margin:8px 0 6px}
+  #panel>p{text-align:center;color:var(--muted);max-width:720px;margin:5px auto 12px}
+  .choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:11px}
+  .choice{background:linear-gradient(180deg,var(--panel2),var(--panel));color:var(--cream);
+    border:1px solid #6b571f;border-radius:13px;padding:13px;font:inherit;text-align:left;cursor:pointer;
+    transition:transform .15s,border-color .15s}
+  .choice:hover:not(:disabled){transform:translateY(-4px);border-color:var(--gold2)}
+  .choice:disabled{opacity:.45;cursor:not-allowed}
+  .choice h3{margin:2px 0 7px;color:var(--gold2)} .choice p{color:var(--muted);font-size:14px}
+  .choice .price{color:var(--gold2);font-weight:700}
+  .mini{border:1px solid #57451a;border-radius:9px;padding:7px 9px;margin:6px 0;background:rgba(0,0,0,.25)}
+  .mini.rarity-rare{border-color:var(--rare)} .mini.rarity-epic{border-color:var(--epic)}
+  .mini .cost{width:21px;height:21px;font-size:13px}
+  .mini-stats{color:var(--gold2)} .mini-text{font-size:12.5px;color:var(--muted);margin-top:3px}
+  .panel-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:15px}
+  .gold-note{font-size:16px;color:var(--cream)}
+  .stats b{color:var(--gold2)}
+  #deckView{background:var(--panel);border:1px solid #57451a;border-radius:13px;
+    padding:13px 18px;margin:12px 0;columns:2}
+  #deckView h3{margin-top:0;color:var(--gold2);column-span:all}
+  .deck-row{padding:2.5px 0;font-size:14.5px}.deck-row span{color:var(--muted)}
+  #log{background:rgba(18,14,8,.85);border:1px solid #453716;border-radius:13px;
+    padding:11px 16px;height:158px;overflow-y:auto;font-size:14px;color:#d8c9a3;margin-top:16px}
+  #log div{padding:1.5px 0}
+  .howto{max-width:980px;margin:22px auto 0;color:var(--muted);font-size:14.5px;line-height:1.55;
+    background:rgba(34,28,16,.6);border:1px solid #453716;border-radius:13px;padding:14px 20px}
+  .howto b{color:var(--gold2)}
+  footer{text-align:center;color:#77663f;font-size:13px;margin-top:18px}
+  @media (max-width:640px){.card{width:128px;min-height:178px}.slot{min-height:104px}
+    .unit-name{font-size:13px}#deckView{columns:1}}
+</style>
+</head>
+<body>
+<canvas id="fx"></canvas>
+<div id="floaters"></div>
+<header>
+  <h1>♛ GILDED GAMBIT</h1>
+  <p class="tagline">Draft a deck. Hold three lanes. Read the enemy's intent. Rob the Gilded King.</p>
+  <div class="controls">
+    <input id="seedInput" aria-label="Run seed" placeholder="seed…">
+    <button id="btnNew">🎲 New run</button>
+    <button id="btnDaily">📅 Daily seed</button>
+    <button id="btnShare">🔗 Copy seed link</button>
+    <button id="btnAuto">🤖 Bot autoplay</button>
+    <button id="btnDeck">🂠 Deck</button>
+    <button id="btnSound">🔊 Sound</button>
+  </div>
+  <div id="hud"></div>
+</header>
+<main>
+  <div id="intent"></div>
+  <div id="board"></div>
+  <section id="panel"></section>
+  <div id="deckView" style="display:none"></div>
+  <div id="hand"></div>
+  <div class="endrow"><button id="btnEnd">▶ End turn</button></div>
+  <div id="log" aria-live="polite"></div>
+  <section class="howto">
+    <b>How to play.</b> Draft 1 of 3 packs, then fight <b>8 battles</b> (the Gilded King is last).
+    Each turn you refill ⚡ energy and draw cards. Click a card, then a glowing lane to deploy or strike;
+    tactics play instantly. When you end the turn, <b>your units attack</b> the unit opposite them — or the
+    enemy hero if that lane is empty (an enemy <b>Guard</b> intercepts hero-bound attacks).
+    The enemy's whole plan is <b>telegraphed</b> in the banner: summons, strikes, buffs, heals.
+    <b>Swift</b> units attack on deploy, <b>Venom</b> poisons, <b>Guard</b> redirects hero damage to itself.
+    Win to draft a card, then visit the <b>shop</b> (cards, relics, upgrades, removal, healing) or
+    <b>rest</b> instead. A relic is guaranteed after battle 4. Keys: <b>1–8</b> pick a card,
+    <b>Q/W/E</b> pick a lane, <b>Space</b> ends the turn. Same seed = same run — share the link and
+    compare gambits. The 🤖 bot plays by the exact same rules; watch it, then out-plan it.
+  </section>
+  <footer>Gilded Gambit — one deterministic engine for browser, bot and tests. No libraries, no assets.</footer>
+</main>
+<script src="game.js"></script>
+</body>
+</html>
